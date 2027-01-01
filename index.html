@@ -154,4 +154,171 @@ init();
 </script>
 </body>
 </html>
-      
+   <script>
+let audioCtx=null,currentDiff='normal',isPlaying=false,score=0,combo=0,lives=3,tiles=[],particles=[],lastBeatTime=0,lastLane=-1,stepIdx=0,pulse=0;
+let bestScore=localStorage.getItem('footBeatBest')||0;
+const lanes=4,feetHistory={L:[],R:[]},footTrail={L:[],R:[]},footCooldown={L:0,R:0};
+const DIFF={easy:{bpm:105,travel:1450},normal:{bpm:125,travel:1200},hard:{bpm:145,travel:980}};
+const NOTES={easy:[55,55,65.4,49],normal:[55,65.4,73.4,49],hard:[65.4,73.4,82.4,55]};
+function setDiff(m,b){currentDiff=m;document.querySelectorAll('.diff-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active')}
+async function keepAwake(){try{if('wakeLock'in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
+function shareScore(){
+  const txt='Я набрал '+score+' очков в FOOT BEAT! Попробуй побить мой рекорд ногами: '+location.href;
+  if(navigator.share){navigator.share({title:'FOOT BEAT',text:txt}).catch(()=>{})}
+  else if(navigator.clipboard){navigator.clipboard.writeText(txt);const t=document.getElementById('toast');t.style.opacity=1;setTimeout(()=>t.style.opacity=0,2500)}
+}
+function playMusic(step){
+  if(!audioCtx)return;
+  const now=audioCtx.currentTime;
+  if(step%2===0){
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='sine';o.frequency.setValueAtTime(140,now);o.frequency.exponentialRampToValueAtTime(38,now+.16);
+    g.gain.setValueAtTime(.85,now);g.gain.exponentialRampToValueAtTime(.001,now+.18);
+    o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+.18);pulse=1;
+  }
+  const f=NOTES[currentDiff][Math.floor(step/2)%4];
+  const bo=audioCtx.createOscillator(),bg=audioCtx.createGain(),flt=audioCtx.createBiquadFilter();
+  bo.type='sawtooth';bo.frequency.setValueAtTime(f,now);flt.type='lowpass';flt.frequency.setValueAtTime(240,now);
+  bg.gain.setValueAtTime(.22,now);bg.gain.exponentialRampToValueAtTime(.001,now+.22);
+  bo.connect(flt);flt.connect(bg);bg.connect(audioCtx.destination);bo.start(now);bo.stop(now+.22);
+  if(step%2===1){
+    const ho=audioCtx.createOscillator(),hg=audioCtx.createGain();
+    ho.type='square';ho.frequency.setValueAtTime(1200,now);
+    hg.gain.setValueAtTime(.06,now);hg.gain.exponentialRampToValueAtTime(.001,now+.06);
+    ho.connect(hg);hg.connect(audioCtx.destination);ho.start(now);ho.stop(now+.06);
+  }
+}
+function playHit(){
+  if(!audioCtx)return;
+  const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='triangle';o.frequency.setValueAtTime(320,now);o.frequency.exponentialRampToValueAtTime(640,now+.09);
+  g.gain.setValueAtTime(.5,now);g.gain.exponentialRampToValueAtTime(.001,now+.1);
+  o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+.1);
+}
+function startGame(){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  keepAwake();
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});
+  score=0;combo=0;lives=3;tiles=[];particles=[];lastBeatTime=performance.now();stepIdx=0;isPlaying=true;
+  document.getElementById('score').innerText='0';document.getElementById('lives').innerText='❤️❤️❤️';
+  document.getElementById('comboText').innerText='';
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('gameOverScreen').classList.add('hidden');
+}
+function endGame(){
+  isPlaying=false;
+  if(score>bestScore){bestScore=score;localStorage.setItem('footBeatBest',bestScore)}
+  document.getElementById('finalScore').innerText=score;document.getElementById('bestScore').innerText=bestScore;
+  document.getElementById('gameOverScreen').classList.remove('hidden');
+}
+function getTrackX(lane,prog,w){
+  const topW=w*.34,botW=w*.98,curW=topW+(botW-topW)*prog,startX=(w-curW)/2;
+  return {x:startX+(curW/lanes)*lane,w:curW/lanes};
+}
+const cdn='https://jsdelivr.net';
+const load=(s)=>new Promise((r,j)=>{const el=document.createElement('script');el.src=s;el.crossOrigin='anonymous';el.onload=r;el.onerror=j;document.head.appendChild(el)});
+async function init(){
+  await load(cdn+'camera_utils/camera_utils.js');
+  await load(cdn+'pose/pose.js');
+  const video=document.getElementById('video'),canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+  const scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives'),comboEl=document.getElementById('comboText');
+  function onResults(res){
+    const w=canvas.width=window.innerWidth,h=canvas.height=window.innerHeight,now=performance.now();
+    const topY=h*.14,hitY=h*.76,hitH=85;pulse*=.88;
+    ctx.fillStyle='#05050a';ctx.fillRect(0,0,w,h);
+    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
+    const vR=(video.videoWidth||640)/(video.videoHeight||480),sR=w/h;
+    let dW=w,dH=h,oX=0,oY=0;
+    if(sR>vR){dW=h*vR;oX=(w-dW)/2}else{dH=w/vR;oY=(h-dH)/2}
+    ctx.drawImage(res.image,oX,oY,dW,dH);ctx.restore();
+    ctx.fillStyle='rgba(6,8,18,'+(.48-pulse*.08)+')';ctx.fillRect(0,0,w,h);
+    ctx.lineWidth=2;
+    for(let i=0;i<=lanes;i++){
+      const pTop=getTrackX(i,0,w),pBot=getTrackX(i,1,w);
+      ctx.strokeStyle='rgba(0,255,204,'+(.25+pulse*.35)+')';
+      ctx.beginPath();ctx.moveTo(pTop.x,topY);ctx.lineTo(pBot.x,h);ctx.stroke();
+    }
+    const hitProg=(hitY-topY)/(h-topY);
+    const zL=getTrackX(0,hitProg,w).x,zR=getTrackX(lanes,hitProg,w).x;
+    ctx.fillStyle='rgba(0,255,204,'+(.14+pulse*.15)+')';ctx.fillRect(zL,hitY,zR-zL,hitH);
+    ctx.strokeStyle='#0fc';ctx.lineWidth=3+pulse*2;ctx.strokeRect(zL,hitY,zR-zL,hitH);
+    let feet=[];
+    if(res.poseLandmarks){
+      const lm=res.poseLandmarks;
+      const list=[{id:'L',pt:(lm[31]&&lm[31].visibility>.15)?lm[31]:lm[27]},{id:'R',pt:(lm[32]&&lm[32].visibility>.15)?lm[32]:lm[28]}];
+      list.forEach(j=>{
+        if(j.pt&&j.pt.visibility>.15){
+          const fx=oX+(1-j.pt.x)*dW,fy=oY+j.pt.y*dH,hs=feetHistory[j.id];
+          hs.push(fy);if(hs.length>5)hs.shift();
+          footTrail[j.id].push({x:fx,y:fy});if(footTrail[j.id].length>8)footTrail[j.id].shift();
+          feet.push({id:j.id,x:fx,y:fy,stomp:(now>footCooldown[j.id])&&hs.length>=2&&(fy-hs[0])>12});
+        }
+      });
+    }
+    if(isPlaying){
+      const cfg=DIFF[currentDiff],stepMs=(60000/cfg.bpm)/2;
+      if(now-lastBeatTime>=stepMs){
+        playMusic(stepIdx);
+        if(stepIdx%2===0){
+          let l=Math.floor(Math.random()*lanes);if(l===lastLane)l=(l+1)%lanes;lastLane=l;
+          tiles.push({lane:l,spawn:now,hit:false});
+        }
+        stepIdx++;lastBeatTime=now;
+      }
+      for(let i=tiles.length-1;i>=0;i--){
+        let t=tiles[i];
+        const prog=(now-t.spawn)/cfg.travel;
+        const ty=topY+(hitY-topY)*prog;
+        const tr=getTrackX(t.lane,Math.max(0,prog),w),pad=4+prog*4;
+        const tx=tr.x+pad,tw=tr.w-pad*2,th=24+prog*38;
+        if(!t.hit&&ty+th>=hitY&&ty<=hitY+hitH){
+          for(let f of feet){
+            if(f.stomp&&f.x>=tx-12&&f.x<=tx+tw+12&&f.y>=hitY-45&&f.y<=hitY+hitH+45){
+              t.hit=true;f.stomp=false;footCooldown[f.id]=now+240;
+              combo++;score+=10*Math.min(5,Math.floor(combo/5)+1);
+              scoreEl.innerText=score;comboEl.innerText=combo>=3?'COMBO x'+combo+'!':'';
+              playHit();
+              for(let k=0;k<16;k++)particles.push({x:tx+tw/2,y:ty+th/2,vx:(Math.random()-.5)*22,vy:(Math.random()-.5)*22,a:1,c:k%2?'#0fc':'#ff007f'});
+              break;
+            }
+          }
+        }
+        if(t.hit){tiles.splice(i,1);continue}
+        if(ty>h){
+          tiles.splice(i,1);lives--;combo=0;comboEl.innerText='';
+          livesEl.innerText='❤️'.repeat(Math.max(0,lives))+'🖤'.repeat(Math.max(0,3-lives));
+          if(lives<=0)endGame();continue;
+        }
+        ctx.fillStyle='#ff007f';ctx.fillRect(tx,ty,tw,th);
+        ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(tx,ty,tw,th);
+      }
+    }
+    for(let i=particles.length-1;i>=0;i--){
+      let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.a-=.045;
+      if(p.a<=0){particles.splice(i,1);continue}
+      ctx.fillStyle=p.c;ctx.globalAlpha=p.a;ctx.beginPath();ctx.arc(p.x,p.y,7,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+    }
+    ['L','R'].forEach(id=>{
+      const tr=footTrail[id];
+      for(let i=0;i<tr.length;i++){
+        ctx.beginPath();ctx.arc(tr[i].x,tr[i].y,6+(i/tr.length)*12,0,Math.PI*2);
+        ctx.fillStyle='rgba(0,255,204,'+(i/tr.length)*.25+')';ctx.fill();
+      }
+    });
+    feet.forEach(f=>{
+      ctx.beginPath();ctx.arc(f.x,f.y,f.stomp?30:18,0,Math.PI*2);
+      ctx.fillStyle=f.stomp?'#ffe600':'#0fc';ctx.fill();
+      ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
+    });
+  }
+  const pose=new Pose({locateFile:(f)=>cdn+'pose/'+f});
+  pose.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.25,minTrackingConfidence:.25});
+  pose.onResults(onResults);
+  new Camera(video,{onFrame:async()=>{await pose.send({image:video})},facingMode:'user',width:640,height:480}).start();
+}
+init();
+</script>
+</body>
+</html>
+   
