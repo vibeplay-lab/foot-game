@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>FOOT BEAT 5.0</title>
+<title>FOOT BEAT 5.2</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#05050a;overflow:hidden;width:100vw;height:100dvh;font-family:sans-serif;user-select:none;color:#fff}
@@ -13,33 +13,37 @@ canvas{display:block;width:100%;height:100%}
 .badge{background:rgba(10,12,22,.85);color:#0fc;padding:8px 14px;border-radius:14px;font-size:15px;font-weight:800;border:1px solid #0fc}
 .overlay{position:absolute;inset:0;background:radial-gradient(circle,rgba(20,15,40,.92),rgba(5,5,12,.98));display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:20;text-align:center;padding:20px}
 .logo{font-size:42px;font-weight:900;color:#0fc;text-shadow:0 0 18px #0fc;margin-bottom:6px}
-.sub{font-size:12px;color:#ff007f;letter-spacing:3px;margin-bottom:20px;font-weight:800}
-.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:14px;margin-bottom:20px;max-width:310px;font-size:14px;color:#ddd;line-height:1.45}
-.diff-group{display:flex;gap:10px;margin-bottom:24px;width:100%;max-width:310px}
+.sub{font-size:12px;color:#ff007f;letter-spacing:3px;margin-bottom:18px;font-weight:800}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:14px;margin-bottom:18px;max-width:310px;font-size:14px;color:#ddd;line-height:1.45}
+.diff-group{display:flex;gap:10px;margin-bottom:20px;width:100%;max-width:310px}
 .diff-btn{flex:1;background:rgba(255,255,255,.06);color:#aaa;border:2px solid #333;padding:10px 6px;border-radius:12px;font-weight:800;font-size:13px}
 .diff-btn span{display:block;font-size:10px;margin-top:2px}
 .diff-btn.active{border-color:#0fc;background:rgba(0,255,204,.16);color:#fff}
-.btn{background:linear-gradient(90deg,#ff007f,#ff5e00);color:#fff;border:none;padding:16px;border-radius:16px;font-size:19px;font-weight:900;width:100%;max-width:310px;margin-bottom:10px}
+.btn{background:linear-gradient(90deg,#ff007f,#ff5e00);color:#fff;border:none;padding:15px;border-radius:16px;font-size:19px;font-weight:900;width:100%;max-width:310px;margin-bottom:10px}
 .btn-sec{background:rgba(0,255,204,.15);border:2px solid #0fc;color:#0fc;font-size:15px;padding:12px}
 .hidden{display:none!important}
 #comboText{position:absolute;top:64px;width:100%;text-align:center;font-size:28px;font-weight:900;color:#ffe600;text-shadow:0 0 15px #ff007f;pointer-events:none;z-index:10}
+#countdown{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;pointer-events:none;z-index:15}
+#countNum{font-size:110px;font-weight:900;color:#0fc;text-shadow:0 0 30px #ff007f}
+#countHint{font-size:18px;font-weight:800;color:#fff;background:rgba(0,0,0,.75);padding:8px 18px;border-radius:14px;margin-top:10px}
 #toast{position:absolute;bottom:30px;background:#0fc;color:#000;padding:10px 20px;border-radius:20px;font-weight:800;font-size:14px;z-index:30;opacity:0;transition:.3s;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="ui"><div class="badge" id="lives">❤️❤️❤️</div><div class="badge">СЧЁТ: <span id="score">0</span></div></div>
 <div id="comboText"></div>
+<div id="countdown" class="hidden"><div id="countNum">5</div><div id="countHint">Ставь телефон и отходи!</div></div>
 <div id="toast">Скопировано! Отправь другу</div>
 <div id="startScreen" class="overlay">
 <div class="logo">FOOT BEAT</div>
 <div class="sub">AR RHYTHM CHALLENGE</div>
-<div class="card">📱 Поставь телефон на пол у стены<br>👟 Отойди на 1.5 метра в кадр<br>🔥 Топай по плиткам в такт басу!</div>
+<div class="card">📱 Нажми «ИГРАТЬ» — у тебя будет 5 сек<br>👟 Поставь телефон у стены и отойди<br>🔥 Топай по плиткам в такт басу!</div>
 <div class="diff-group">
-<button class="diff-btn" onclick="setDiff('easy',this)">ЛАЙТ<span>105 BPM</span></button>
-<button class="diff-btn active" onclick="setDiff('normal',this)">НОРМА<span>125 BPM</span></button>
-<button class="diff-btn" onclick="setDiff('hard',this)">ХАРД<span>145 BPM</span></button>
+<button class="diff-btn" onclick="setDiff('easy',this)">ЛАЙТ<span>Спокойно</span></button>
+<button class="diff-btn active" onclick="setDiff('normal',this)">НОРМА<span>В такт</span></button>
+<button class="diff-btn" onclick="setDiff('hard',this)">ХАРД<span>Драйв</span></button>
 </div>
-<button class="btn" onclick="startGame()">ИГРАТЬ</button>
+<button class="btn" onclick="startCountdown()">ИГРАТЬ</button>
 </div>
 <div id="gameOverScreen" class="overlay hidden">
 <div class="logo" style="font-size:34px;color:#ff007f">ФИНИШ</div>
@@ -47,23 +51,35 @@ canvas{display:block;width:100%;height:100%}
 <div style="font-size:26px;font-weight:900;margin-bottom:6px">Счёт: <span id="finalScore">0</span></div>
 <div style="font-size:16px;color:#0fc;font-weight:700">🏆 Рекорд: <span id="bestScore">0</span></div>
 </div>
-<button class="btn" onclick="startGame()">ИГРАТЬ СНОВА</button>
+<button class="btn" onclick="startCountdown()">ИГРАТЬ СНОВА</button>
 <button class="btn btn-sec" onclick="shareScore()">⚡ БРОСИТЬ ВЫЗОВ ДРУГУ</button>
 </div>
 <video id="video" playsinline></video>
 <canvas id="canvas"></canvas>
 <script>
-let audioCtx=null,currentDiff='normal',isPlaying=false,score=0,combo=0,lives=3,tiles=[],particles=[],lastBeatTime=0,lastLane=-1,stepIdx=0,pulse=0;
+let audioCtx=null,currentDiff='normal',isPlaying=false,score=0,combo=0,lives=3,tiles=[],particles=[],lastBeatTime=0,lastLane=-1,stepIdx=0,pulse=0,cdTimer=null;
 let bestScore=localStorage.getItem('footBeatBest')||0;
 const lanes=4,feetHistory={L:[],R:[]},footTrail={L:[],R:[]},footCooldown={L:0,R:0};
-const DIFF={easy:{bpm:105,travel:1450},normal:{bpm:125,travel:1200},hard:{bpm:145,travel:980}};
+const DIFF={
+  easy:  {stepMs:360, spawnEvery:4, speedMult:.011},
+  normal:{stepMs:300, spawnEvery:4, speedMult:.0135},
+  hard:  {stepMs:240, spawnEvery:4, speedMult:.016}
+};
 const NOTES={easy:[55,55,65.4,49],normal:[55,65.4,73.4,49],hard:[65.4,73.4,82.4,55]};
 function setDiff(m,b){currentDiff=m;document.querySelectorAll('.diff-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active')}
 async function keepAwake(){try{if('wakeLock'in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
+function showToast(msg){const t=document.getElementById('toast');t.innerText=msg;t.style.opacity=1;setTimeout(()=>t.style.opacity=0,2500)}
 function shareScore(){
   const txt='Я набрал '+score+' очков в FOOT BEAT! Попробуй побить мой рекорд ногами: '+location.href;
   if(navigator.share){navigator.share({title:'FOOT BEAT',text:txt}).catch(()=>{})}
-  else if(navigator.clipboard){navigator.clipboard.writeText(txt);const t=document.getElementById('toast');t.style.opacity=1;setTimeout(()=>t.style.opacity=0,2500)}
+  else if(navigator.clipboard){navigator.clipboard.writeText(txt);showToast('Скопировано! Отправь другу')}
+}
+function beep(freq,dur){
+  if(!audioCtx)return;
+  const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine';o.frequency.setValueAtTime(freq,now);
+  g.gain.setValueAtTime(.4,now);g.gain.exponentialRampToValueAtTime(.001,now+dur);
+  o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+dur);
 }
 function playMusic(step){
   if(!audioCtx)return;
@@ -93,26 +109,32 @@ function playHit(){
   g.gain.setValueAtTime(.5,now);g.gain.exponentialRampToValueAtTime(.001,now+.1);
   o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+.1);
 }
-function startGame(){
+function startCountdown(){
   if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state==='suspended')audioCtx.resume();
   keepAwake();
   if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});
-  score=0;combo=0;lives=3;tiles=[];particles=[];lastBeatTime=performance.now();stepIdx=0;isPlaying=true;
+  isPlaying=false;tiles=[];particles=[];
   document.getElementById('score').innerText='0';document.getElementById('lives').innerText='❤️❤️❤️';
   document.getElementById('comboText').innerText='';
   document.getElementById('startScreen').classList.add('hidden');
   document.getElementById('gameOverScreen').classList.add('hidden');
+  const cdBox=document.getElementById('countdown'),cdNum=document.getElementById('countNum');
+  cdBox.classList.remove('hidden');
+  let sec=5;cdNum.innerText=sec;beep(440,.15);
+  clearInterval(cdTimer);
+  cdTimer=setInterval(()=>{
+    sec--;
+    if(sec>0){cdNum.innerText=sec;beep(440,.15)}
+    else if(sec===0){cdNum.innerText='GO!';beep(880,.25)}
+    else{clearInterval(cdTimer);cdBox.classList.add('hidden');score=0;combo=0;lives=3;tiles=[];particles=[];lastBeatTime=performance.now();stepIdx=0;isPlaying=true}
+  },1000);
 }
 function endGame(){
   isPlaying=false;
   if(score>bestScore){bestScore=score;localStorage.setItem('footBeatBest',bestScore)}
   document.getElementById('finalScore').innerText=score;document.getElementById('bestScore').innerText=bestScore;
   document.getElementById('gameOverScreen').classList.remove('hidden');
-}
-function getTrackX(lane,prog,w){
-  const topW=w*.34,botW=w*.98,curW=topW+(botW-topW)*prog,startX=(w-curW)/2;
-  return {x:startX+(curW/lanes)*lane,w:curW/lanes};
 }
 const cdn='https://'+'cdn.jsdelivr.net'+'/npm/@mediapipe/';
 const load=(s)=>new Promise((r,j)=>{const el=document.createElement('script');el.src=s;el.crossOrigin='anonymous';el.onload=r;el.onerror=j;document.head.appendChild(el)});
@@ -122,25 +144,19 @@ async function init(){
   const video=document.getElementById('video'),canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
   const scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives'),comboEl=document.getElementById('comboText');
   function onResults(res){
-    const w=canvas.width=window.innerWidth,h=canvas.height=window.innerHeight,now=performance.now();
-    const topY=h*.14,hitY=h*.76,hitH=85;pulse*=.88;
+    const w=canvas.width=window.innerWidth,h=canvas.height=window.innerHeight,laneW=w/lanes,hitY=h*.72,hitH=95,now=performance.now();
+    pulse*=.88;
     ctx.fillStyle='#05050a';ctx.fillRect(0,0,w,h);
     ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
     const vR=(video.videoWidth||640)/(video.videoHeight||480),sR=w/h;
     let dW=w,dH=h,oX=0,oY=0;
     if(sR>vR){dW=h*vR;oX=(w-dW)/2}else{dH=w/vR;oY=(h-dH)/2}
     ctx.drawImage(res.image,oX,oY,dW,dH);ctx.restore();
-    ctx.fillStyle='rgba(6,8,18,'+(.48-pulse*.08)+')';ctx.fillRect(0,0,w,h);
-    ctx.lineWidth=2;
-    for(let i=0;i<=lanes;i++){
-      const pTop=getTrackX(i,0,w),pBot=getTrackX(i,1,w);
-      ctx.strokeStyle='rgba(0,255,204,'+(.25+pulse*.35)+')';
-      ctx.beginPath();ctx.moveTo(pTop.x,topY);ctx.lineTo(pBot.x,h);ctx.stroke();
-    }
-    const hitProg=(hitY-topY)/(h-topY);
-    const zL=getTrackX(0,hitProg,w).x,zR=getTrackX(lanes,hitProg,w).x;
-    ctx.fillStyle='rgba(0,255,204,'+(.14+pulse*.15)+')';ctx.fillRect(zL,hitY,zR-zL,hitH);
-    ctx.strokeStyle='#0fc';ctx.lineWidth=3+pulse*2;ctx.strokeRect(zL,hitY,zR-zL,hitH);
+    ctx.fillStyle='rgba(6,8,18,'+(.42-pulse*.08)+')';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='rgba(0,255,204,'+(.22+pulse*.25)+')';ctx.lineWidth=2;
+    for(let i=1;i<lanes;i++){ctx.beginPath();ctx.moveTo(i*laneW,0);ctx.lineTo(i*laneW,h);ctx.stroke()}
+    ctx.fillStyle='rgba(0,255,204,'+(.14+pulse*.14)+')';ctx.fillRect(0,hitY,w,hitH);
+    ctx.strokeStyle='#0fc';ctx.lineWidth=3+pulse*2;ctx.strokeRect(2,hitY,w-4,hitH);
     let feet=[];
     if(res.poseLandmarks){
       const lm=res.poseLandmarks;
@@ -149,47 +165,45 @@ async function init(){
         if(j.pt&&j.pt.visibility>.15){
           const fx=oX+(1-j.pt.x)*dW,fy=oY+j.pt.y*dH,hs=feetHistory[j.id];
           hs.push(fy);if(hs.length>5)hs.shift();
-          footTrail[j.id].push({x:fx,y:fy});if(footTrail[j.id].length>8)footTrail[j.id].shift();
+          footTrail[j.id].push({x:fx,y:fy});if(footTrail[j.id].length>7)footTrail[j.id].shift();
           feet.push({id:j.id,x:fx,y:fy,stomp:(now>footCooldown[j.id])&&hs.length>=2&&(fy-hs[0])>12});
         }
       });
     }
     if(isPlaying){
-      const cfg=DIFF[currentDiff],stepMs=(60000/cfg.bpm)/2;
-      if(now-lastBeatTime>=stepMs){
+      const cfg=DIFF[currentDiff];
+      if(now-lastBeatTime>=cfg.stepMs){
         playMusic(stepIdx);
-        if(stepIdx%2===0){
+        if(stepIdx%cfg.spawnEvery===0){
           let l=Math.floor(Math.random()*lanes);if(l===lastLane)l=(l+1)%lanes;lastLane=l;
-          tiles.push({lane:l,spawn:now,hit:false});
+          tiles.push({lane:l,y:-70,hit:false});
         }
         stepIdx++;lastBeatTime=now;
       }
+      const spd=h*(cfg.speedMult+Math.min(.005,score*.000004));
       for(let i=tiles.length-1;i>=0;i--){
-        let t=tiles[i];
-        const prog=(now-t.spawn)/cfg.travel;
-        const ty=topY+(hitY-topY)*prog;
-        const tr=getTrackX(t.lane,Math.max(0,prog),w),pad=4+prog*4;
-        const tx=tr.x+pad,tw=tr.w-pad*2,th=24+prog*38;
-        if(!t.hit&&ty+th>=hitY&&ty<=hitY+hitH){
+        let t=tiles[i];t.y+=spd;
+        const tx=t.lane*laneW+5,tw=laneW-10,th=64;
+        if(!t.hit&&t.y+th>=hitY&&t.y<=hitY+hitH){
           for(let f of feet){
             if(f.stomp&&f.x>=tx-12&&f.x<=tx+tw+12&&f.y>=hitY-45&&f.y<=hitY+hitH+45){
-              t.hit=true;f.stomp=false;footCooldown[f.id]=now+240;
+              t.hit=true;f.stomp=false;footCooldown[f.id]=now+250;
               combo++;score+=10*Math.min(5,Math.floor(combo/5)+1);
               scoreEl.innerText=score;comboEl.innerText=combo>=3?'COMBO x'+combo+'!':'';
               playHit();
-              for(let k=0;k<16;k++)particles.push({x:tx+tw/2,y:ty+th/2,vx:(Math.random()-.5)*22,vy:(Math.random()-.5)*22,a:1,c:k%2?'#0fc':'#ff007f'});
+              for(let k=0;k<16;k++)particles.push({x:tx+tw/2,y:t.y+th/2,vx:(Math.random()-.5)*20,vy:(Math.random()-.5)*20,a:1,c:k%2?'#0fc':'#ff007f'});
               break;
             }
           }
         }
         if(t.hit){tiles.splice(i,1);continue}
-        if(ty>h){
+        if(t.y>h){
           tiles.splice(i,1);lives--;combo=0;comboEl.innerText='';
           livesEl.innerText='❤️'.repeat(Math.max(0,lives))+'🖤'.repeat(Math.max(0,3-lives));
           if(lives<=0)endGame();continue;
         }
-        ctx.fillStyle='#ff007f';ctx.fillRect(tx,ty,tw,th);
-        ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(tx,ty,tw,th);
+        ctx.fillStyle='#ff007f';ctx.fillRect(tx,t.y,tw,th);
+        ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(tx,t.y,tw,th);
       }
     }
     for(let i=particles.length-1;i>=0;i--){
@@ -200,12 +214,12 @@ async function init(){
     ['L','R'].forEach(id=>{
       const tr=footTrail[id];
       for(let i=0;i<tr.length;i++){
-        ctx.beginPath();ctx.arc(tr[i].x,tr[i].y,6+(i/tr.length)*12,0,Math.PI*2);
+        ctx.beginPath();ctx.arc(tr[i].x,tr[i].y,5+(i/tr.length)*11,0,Math.PI*2);
         ctx.fillStyle='rgba(0,255,204,'+(i/tr.length)*.25+')';ctx.fill();
       }
     });
     feet.forEach(f=>{
-      ctx.beginPath();ctx.arc(f.x,f.y,f.stomp?30:18,0,Math.PI*2);
+      ctx.beginPath();ctx.arc(f.x,f.y,f.stomp?28:18,0,Math.PI*2);
       ctx.fillStyle=f.stomp?'#ffe600':'#0fc';ctx.fill();
       ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
     });
