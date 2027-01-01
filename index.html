@@ -114,7 +114,7 @@ function getTrackX(lane,prog,w){
   const topW=w*.34,botW=w*.98,curW=topW+(botW-topW)*prog,startX=(w-curW)/2;
   return {x:startX+(curW/lanes)*lane,w:curW/lanes};
 }
-const cdn='https://jsdelivr.net';
+const cdn='https://'+'cdn.jsdelivr.net'+'/npm/@mediapipe/';
 const load=(s)=>new Promise((r,j)=>{const el=document.createElement('script');el.src=s;el.crossOrigin='anonymous';el.onload=r;el.onerror=j;document.head.appendChild(el)});
 async function init(){
   await load(cdn+'camera_utils/camera_utils.js');
