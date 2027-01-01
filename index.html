@@ -3,34 +3,66 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Foot Beat v2.1</title>
+  <title>Foot Beat v3.1</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #000; overflow: hidden; width: 100vw; height: 100dvh; font-family: sans-serif; }
+    body { background: #0a0a0f; overflow: hidden; width: 100vw; height: 100dvh; font-family: sans-serif; user-select: none; }
     video { display: none; }
     canvas { display: block; width: 100%; height: 100%; }
-    #ui { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
-    .badge { background: rgba(0, 0, 0, 0.8); color: #00ffcc; padding: 8px 14px; border-radius: 12px; font-size: 16px; font-weight: bold; border: 1px solid rgba(0, 255, 204, 0.4); }
+    #ui { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+    .badge { background: rgba(0, 0, 0, 0.85); color: #00ffcc; padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: bold; border: 1px solid #00ffcc; }
     #fsBtn { pointer-events: auto; background: #ff007f; color: #fff; border: none; padding: 8px 12px; border-radius: 10px; font-weight: bold; font-size: 14px; }
   </style>
 </head>
 <body>
   <div id="ui">
-    <div class="badge" id="status">Загрузка...</div>
-    <button id="fsBtn" onclick="toggleFS()">⛶ Экран</button>
+    <div class="badge" id="status">v3.1 Загрузка...</div>
+    <button id="fsBtn" onclick="startExperience()">⛶ Старт / Звук</button>
     <div class="badge">СЧЁТ: <span id="score">0</span></div>
   </div>
   <video id="video" playsinline></video>
   <canvas id="canvas"></canvas>
 
   <script>
-    function toggleFS() {
+    // 1. Запрет на выключение экрана (Wake Lock) + включение звука
+    let wakeLock = null;
+    let audioCtx = null;
+
+    async function keepScreenAwake() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+
+    function playHitSound() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(160, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.6, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.12);
+    }
+
+    function startExperience() {
+      keepScreenAwake();
+      playHitSound();
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
-      } else {
-        document.exitFullscreen().catch(() => {});
       }
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') keepScreenAwake();
+    });
 
     const cdn = "https://" + "cdn.jsdelivr.net/npm/@mediapipe/";
     function loadScript(src) {
@@ -47,9 +79,10 @@
     let particles = [];
     let lastSpawn = 0;
     const lanes = 4;
+    let feetHistory = { L: [], R: [] };
 
     function spawnTile(now) {
-      if (now - lastSpawn > 850) {
+      if (now - lastSpawn > 900) {
         const lane = Math.floor(Math.random() * lanes);
         tiles.push({ lane: lane, y: -70, hit: false });
         lastSpawn = now;
@@ -57,17 +90,18 @@
     }
 
     function createExplosion(x, y) {
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 16; i++) {
         particles.push({
           x, y,
-          vx: (Math.random() - 0.5) * 16,
-          vy: (Math.random() - 0.5) * 16,
+          vx: (Math.random() - 0.5) * 18,
+          vy: (Math.random() - 0.5) * 18,
           alpha: 1
         });
       }
     }
 
     async function init() {
+      keepScreenAwake();
       await loadScript(cdn + "camera_utils/camera_utils.js");
       await loadScript(cdn + "pose/pose.js");
 
@@ -78,37 +112,37 @@
       const scoreEl = document.getElementById('score');
 
       function onResults(results) {
-        statusText.innerText = "Встань в полный рост";
-        // Подгоняем холст строго под реальный видимый экран телефона
         const w = canvas.width = window.innerWidth;
         const h = canvas.height = window.innerHeight;
         const laneW = w / lanes;
-        const hitZoneY = h * 0.72; // Подняли выше, чтобы панель браузера не мешала
+        const hitZoneY = h * 0.72;
         const hitZoneH = 85;
 
-        // Зеркально рисуем видео с правильными пропорциями без обрезки сетки
+        ctx.fillStyle = "#0a0a0f";
+        ctx.fillRect(0, 0, w, h);
+
+        // Отрисовка камеры
         ctx.save();
         ctx.translate(w, 0);
         ctx.scale(-1, 1);
-        const vRatio = video.videoWidth / video.videoHeight;
+        const vRatio = (video.videoWidth || 640) / (video.videoHeight || 480);
         const sRatio = w / h;
         let drawW = w, drawH = h, offsetX = 0, offsetY = 0;
         if (sRatio > vRatio) {
-          drawH = w / vRatio;
-          offsetY = (h - drawH) / 2;
-        } else {
           drawW = h * vRatio;
           offsetX = (w - drawW) / 2;
+        } else {
+          drawH = w / vRatio;
+          offsetY = (h - drawH) / 2;
         }
         ctx.drawImage(results.image, offsetX, offsetY, drawW, drawH);
         ctx.restore();
 
-        // Затемнение фона для яркости плиток
-        ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
         ctx.fillRect(0, 0, w, h);
 
-        // Ровные 4 дорожки строго от края до края экрана
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        // Сетка 4 дорожек
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
         ctx.lineWidth = 2;
         for (let i = 1; i < lanes; i++) {
           ctx.beginPath();
@@ -117,32 +151,45 @@
           ctx.stroke();
         }
 
-        // Неоновая зона нажатия
-        ctx.fillStyle = "rgba(0, 255, 204, 0.18)";
+        // Зона удара
+        ctx.fillStyle = "rgba(0, 255, 204, 0.15)";
         ctx.fillRect(0, hitZoneY, w, hitZoneH);
         ctx.strokeStyle = "#00ffcc";
         ctx.lineWidth = 3;
         ctx.strokeRect(2, hitZoneY, w - 4, hitZoneH);
 
-        // Считываем стопы (31, 32) и лодыжки (27, 28) с низким порогом отсечения
+        // Физика топа: отслеживаем резкое движение стопы ВНИЗ (dy > порога)
         let activeFeet = [];
         if (results.poseLandmarks) {
           const lm = results.poseLandmarks;
-          const leftFoot = (lm[31] && lm[31].visibility > 0.15) ? lm[31] : lm[27];
-          const rightFoot = (lm[32] && lm[32].visibility > 0.15) ? lm[32] : lm[28];
+          const joints = [
+            { id: 'L', pt: (lm[31] && lm[31].visibility > 0.15) ? lm[31] : lm[27] },
+            { id: 'R', pt: (lm[32] && lm[32].visibility > 0.15) ? lm[32] : lm[28] }
+          ];
 
-          [leftFoot, rightFoot].forEach(foot => {
-            if (foot && foot.visibility > 0.15) {
-              // Переводим координаты с учётом зеркала и пропорций экрана
-              const mirroredX = 1 - foot.x;
-              const fx = offsetX + mirroredX * drawW;
-              const fy = offsetY + foot.y * drawH;
-              activeFeet.push({ x: fx, y: fy });
+          joints.forEach(j => {
+            if (j.pt && j.pt.visibility > 0.15) {
+              const fx = offsetX + (1 - j.pt.x) * drawW;
+              const fy = offsetY + j.pt.y * drawH;
+              
+              let hist = feetHistory[j.id];
+              hist.push({ y: fy, t: performance.now() });
+              if (hist.length > 5) hist.shift();
+
+              // Считаем движение вниз за последние кадры
+              let drop = 0;
+              if (hist.length >= 2) {
+                drop = fy - hist[0].y; // Положительное число = нога резко опустилась вниз
+              }
+
+              // Срабатывает ТОЛЬКО при топе вниз (минимум на 12 пикселей вниз за пару кадров)
+              const isStomping = drop > 12;
+              activeFeet.push({ x: fx, y: fy, isStomping });
             }
           });
         }
 
-        if (activeFeet.length > 0) statusText.innerText = "Ноги пойманы!";
+        statusText.innerText = activeFeet.length > 0 ? "v3.1 Топай вниз!" : "v3.1 Встань в кадр";
 
         // Плитки
         const now = performance.now();
@@ -150,18 +197,19 @@
 
         for (let i = tiles.length - 1; i >= 0; i--) {
           let t = tiles[i];
-          t.y += h * 0.009; // Скорость адаптирована под высоту экрана
-          const pad = 6;
+          t.y += h * 0.0085;
+          const pad = 5;
           const tx = t.lane * laneW + pad;
           const tw = laneW - pad * 2;
-          const th = 60;
+          const th = 58;
 
           if (!t.hit && t.y + th >= hitZoneY && t.y <= hitZoneY + hitZoneH) {
             for (let f of activeFeet) {
-              if (f.x >= tx - 15 && f.x <= tx + tw + 15 && f.y >= hitZoneY - 40 && f.y <= hitZoneY + hitZoneH + 40) {
+              if (f.isStomping && f.x >= tx - 10 && f.x <= tx + tw + 10 && f.y >= hitZoneY - 45 && f.y <= hitZoneY + hitZoneH + 45) {
                 t.hit = true;
                 score += 10;
                 scoreEl.innerText = score;
+                playHitSound();
                 createExplosion(tx + tw / 2, t.y + th / 2);
                 break;
               }
@@ -174,16 +222,13 @@
           }
 
           ctx.fillStyle = "#ff007f";
-          ctx.shadowColor = "#ff007f";
-          ctx.shadowBlur = 12;
           ctx.fillRect(tx, t.y, tw, th);
-          ctx.shadowBlur = 0;
           ctx.strokeStyle = "#fff";
           ctx.lineWidth = 2;
           ctx.strokeRect(tx, t.y, tw, th);
         }
 
-        // Вспышки
+        // Частицы взрыва
         for (let i = particles.length - 1; i >= 0; i--) {
           let p = particles[i];
           p.x += p.vx;
@@ -196,11 +241,11 @@
           ctx.fill();
         }
 
-        // Кружки на ногах
+        // Индикатор стоп
         activeFeet.forEach(f => {
           ctx.beginPath();
-          ctx.arc(f.x, f.y, 24, 0, Math.PI * 2);
-          ctx.fillStyle = "#00ffcc";
+          ctx.arc(f.x, f.y, f.isStomping ? 28 : 18, 0, Math.PI * 2);
+          ctx.fillStyle = f.isStomping ? "#ffe600" : "#00ffcc";
           ctx.fill();
           ctx.lineWidth = 4;
           ctx.strokeStyle = "#ffffff";
@@ -209,7 +254,7 @@
       }
 
       const pose = new Pose({locateFile: (file) => cdn + "pose/" + file});
-      pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.3, minTrackingConfidence: 0.3 });
+      pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.25, minTrackingConfidence: 0.25 });
       pose.onResults(onResults);
 
       const camera = new Camera(video, {
