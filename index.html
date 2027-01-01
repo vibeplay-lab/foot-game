@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>FOOT BEAT 5.2</title>
+<title>FOOT BEAT 5.3</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#05050a;overflow:hidden;width:100vw;height:100dvh;font-family:sans-serif;user-select:none;color:#fff}
@@ -59,12 +59,8 @@ canvas{display:block;width:100%;height:100%}
 <script>
 let audioCtx=null,currentDiff='normal',isPlaying=false,score=0,combo=0,lives=3,tiles=[],particles=[],lastBeatTime=0,lastLane=-1,stepIdx=0,pulse=0,cdTimer=null;
 let bestScore=localStorage.getItem('footBeatBest')||0;
-const lanes=4,feetHistory={L:[],R:[]},footTrail={L:[],R:[]},footCooldown={L:0,R:0};
-const DIFF={
-  easy:  {stepMs:360, spawnEvery:4, speedMult:.011},
-  normal:{stepMs:300, spawnEvery:4, speedMult:.0135},
-  hard:  {stepMs:240, spawnEvery:4, speedMult:.016}
-};
+const lanes=4,feetHistory={L:[],R:[]},footTrail={L:[],R:[]},footCooldown={L:0,R:0},stompBuffer={L:0,R:0},lastKnownFoot={L:null,R:null};
+const DIFF={easy:{stepMs:360,spawnEvery:4,speedMult:.011},normal:{stepMs:300,spawnEvery:4,speedMult:.0135},hard:{stepMs:240,spawnEvery:4,speedMult:.016}};
 const NOTES={easy:[55,55,65.4,49],normal:[55,65.4,73.4,49],hard:[65.4,73.4,82.4,55]};
 function setDiff(m,b){currentDiff=m;document.querySelectorAll('.diff-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active')}
 async function keepAwake(){try{if('wakeLock'in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
@@ -136,6 +132,11 @@ function endGame(){
   document.getElementById('finalScore').innerText=score;document.getElementById('bestScore').innerText=bestScore;
   document.getElementById('gameOverScreen').classList.remove('hidden');
 }
+function getFootCenter(lm,ids){
+  let sx=0,sy=0,cnt=0;
+  ids.forEach(i=>{if(lm[i]&&lm[i].visibility>.1){sx+=lm[i].x;sy+=lm[i].y;cnt++}});
+  return cnt>0?{x:sx/cnt,y:sy/cnt}:null;
+}
 const cdn='https://'+'cdn.jsdelivr.net'+'/npm/@mediapipe/';
 const load=(s)=>new Promise((r,j)=>{const el=document.createElement('script');el.src=s;el.crossOrigin='anonymous';el.onload=r;el.onerror=j;document.head.appendChild(el)});
 async function init(){
@@ -144,7 +145,7 @@ async function init(){
   const video=document.getElementById('video'),canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
   const scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives'),comboEl=document.getElementById('comboText');
   function onResults(res){
-    const w=canvas.width=window.innerWidth,h=canvas.height=window.innerHeight,laneW=w/lanes,hitY=h*.72,hitH=95,now=performance.now();
+    const w=canvas.width=window.innerWidth,h=canvas.height=window.innerHeight,laneW=w/lanes,hitY=h*.72,hitH=105,now=performance.now();
     pulse*=.88;
     ctx.fillStyle='#05050a';ctx.fillRect(0,0,w,h);
     ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
@@ -152,24 +153,35 @@ async function init(){
     let dW=w,dH=h,oX=0,oY=0;
     if(sR>vR){dW=h*vR;oX=(w-dW)/2}else{dH=w/vR;oY=(h-dH)/2}
     ctx.drawImage(res.image,oX,oY,dW,dH);ctx.restore();
-    ctx.fillStyle='rgba(6,8,18,'+(.42-pulse*.08)+')';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='rgba(6,8,18,'+(.4-pulse*.08)+')';ctx.fillRect(0,0,w,h);
+    let feet=[];
+    if(res.poseLandmarks){
+      const lm=res.poseLandmarks;
+      const list=[{id:'L',pt:getFootCenter(lm,[27,29,31])},{id:'R',pt:getFootCenter(lm,[28,30,32])}];
+      list.forEach(j=>{
+        let pt=j.pt;
+        if(pt){lastKnownFoot[j.id]={pt,t:now}}
+        else if(lastKnownFoot[j.id]&&now-lastKnownFoot[j.id].t<150){pt=lastKnownFoot[j.id].pt}
+        if(pt){
+          const fx=oX+(1-pt.x)*dW,fy=oY+pt.y*dH,hs=feetHistory[j.id];
+          hs.push({x:fx,y:fy});if(hs.length>4)hs.shift();
+          footTrail[j.id].push({x:fx,y:fy});if(footTrail[j.id].length>7)footTrail[j.id].shift();
+          if(hs.length>=2){
+            const dy=fy-hs[0].y,dist=Math.hypot(fx-hs[0].x,dy);
+            if(now>footCooldown[j.id]&&(dy>8||dist>18))stompBuffer[j.id]=now+130;
+          }
+          feet.push({id:j.id,x:fx,y:fy,stomp:now<stompBuffer[j.id]});
+        }
+      });
+    }
+    feet.forEach(f=>{
+      const al=Math.floor(f.x/laneW);
+      if(al>=0&&al<lanes){ctx.fillStyle='rgba(0,255,204,0.08)';ctx.fillRect(al*laneW,0,laneW,h)}
+    });
     ctx.strokeStyle='rgba(0,255,204,'+(.22+pulse*.25)+')';ctx.lineWidth=2;
     for(let i=1;i<lanes;i++){ctx.beginPath();ctx.moveTo(i*laneW,0);ctx.lineTo(i*laneW,h);ctx.stroke()}
     ctx.fillStyle='rgba(0,255,204,'+(.14+pulse*.14)+')';ctx.fillRect(0,hitY,w,hitH);
     ctx.strokeStyle='#0fc';ctx.lineWidth=3+pulse*2;ctx.strokeRect(2,hitY,w-4,hitH);
-    let feet=[];
-    if(res.poseLandmarks){
-      const lm=res.poseLandmarks;
-      const list=[{id:'L',pt:(lm[31]&&lm[31].visibility>.15)?lm[31]:lm[27]},{id:'R',pt:(lm[32]&&lm[32].visibility>.15)?lm[32]:lm[28]}];
-      list.forEach(j=>{
-        if(j.pt&&j.pt.visibility>.15){
-          const fx=oX+(1-j.pt.x)*dW,fy=oY+j.pt.y*dH,hs=feetHistory[j.id];
-          hs.push(fy);if(hs.length>5)hs.shift();
-          footTrail[j.id].push({x:fx,y:fy});if(footTrail[j.id].length>7)footTrail[j.id].shift();
-          feet.push({id:j.id,x:fx,y:fy,stomp:(now>footCooldown[j.id])&&hs.length>=2&&(fy-hs[0])>12});
-        }
-      });
-    }
     if(isPlaying){
       const cfg=DIFF[currentDiff];
       if(now-lastBeatTime>=cfg.stepMs){
@@ -183,11 +195,11 @@ async function init(){
       const spd=h*(cfg.speedMult+Math.min(.005,score*.000004));
       for(let i=tiles.length-1;i>=0;i--){
         let t=tiles[i];t.y+=spd;
-        const tx=t.lane*laneW+5,tw=laneW-10,th=64;
-        if(!t.hit&&t.y+th>=hitY&&t.y<=hitY+hitH){
+        const tx=t.lane*laneW+5,tw=laneW-10,th=66;
+        if(!t.hit&&t.y+th>=hitY-15&&t.y<=hitY+hitH+15){
           for(let f of feet){
-            if(f.stomp&&f.x>=tx-12&&f.x<=tx+tw+12&&f.y>=hitY-45&&f.y<=hitY+hitH+45){
-              t.hit=true;f.stomp=false;footCooldown[f.id]=now+250;
+            if(f.stomp&&f.x>=tx-16&&f.x<=tx+tw+16&&f.y>=hitY-55&&f.y<=hitY+hitH+55){
+              t.hit=true;stompBuffer[f.id]=0;footCooldown[f.id]=now+220;
               combo++;score+=10*Math.min(5,Math.floor(combo/5)+1);
               scoreEl.innerText=score;comboEl.innerText=combo>=3?'COMBO x'+combo+'!':'';
               playHit();
@@ -219,13 +231,13 @@ async function init(){
       }
     });
     feet.forEach(f=>{
-      ctx.beginPath();ctx.arc(f.x,f.y,f.stomp?28:18,0,Math.PI*2);
+      ctx.beginPath();ctx.arc(f.x,f.y,f.stomp?30:20,0,Math.PI*2);
       ctx.fillStyle=f.stomp?'#ffe600':'#0fc';ctx.fill();
       ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
     });
   }
   const pose=new Pose({locateFile:(f)=>cdn+'pose/'+f});
-  pose.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.25,minTrackingConfidence:.25});
+  pose.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.2,minTrackingConfidence:.2});
   pose.onResults(onResults);
   new Camera(video,{onFrame:async()=>{await pose.send({image:video})},facingMode:'user',width:640,height:480}).start();
 }
